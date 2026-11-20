@@ -13,4 +13,5 @@
 storage/
 notebooks/
 tests/
+terraform/
 tmp/

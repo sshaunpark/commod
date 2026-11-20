@@ -31,4 +31,5 @@ RUN groupadd --gid 10001 commod \
 USER commod
 EXPOSE 8050
 
-CMD ["gunicorn", "--config", "dash_app/gunicorn_config.py", "dash_app.app:server"]
+# Clear the base image's default so each run supplies its command explicitly.
+CMD []
