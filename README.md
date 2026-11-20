@@ -1,89 +1,96 @@
 # Commod
 
-Download EIA's weekly working natural gas storage history, archive the raw API
-responses, and retain revisions in a local SQLite database. The first dataset
-contains eight weekly series from January 1, 2010: Lower 48, East, Midwest,
-Mountain, Pacific, South Central, South Central Salt, and South Central Nonsalt.
+An example Python repository showing how to structure data scrapers, a Dash
+application, and CI/CD workflows in one codebase.
 
-## Setup and run
+The example app downloads public [EIA natural gas storage data](https://www.eia.gov/dnav/ng/ng_stor_wkly_s1_w.htm),
+saves raw responses and SQLite data, and shows one seasonality chart in Dash.
 
-Run these commands from the `commod` repository directory. Install
-[uv](https://docs.astral.sh/uv/getting-started/installation/) first if needed.
+## Run with uv
 
-1. Install the locked Python dependencies:
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Put your `EIA_API_KEY` in a local `.env` file using `.env.example` as a template.
 
-   ```sh
-   uv sync --frozen
-   ```
-
-2. Download the complete history and populate SQLite:
-
-   ```sh
-   uv run --frozen python -m data.eia.natgas.storage.scrape
-   ```
-
-3. Run that same scraper command whenever you want to refresh the data.
-   An identical raw download skips processing. New or revised observations
-   are stored transactionally, preserving their earlier values.
-
-Set `EIA_API_KEY` in a local `.env` file (see `.env.example`); Git ignores that
-file. Deployments can supply the environment variable through AWS Secrets Manager.
-
-## Run the dashboard
+From the repo root:
 
 ```sh
+uv sync --frozen
+uv run --frozen python -m data.eia.natgas.storage.scrape
 uv run --frozen python -m dash_app.app
 ```
 
-The server listens on `0.0.0.0:8050`. Open http://127.0.0.1:8050 locally or
-`http://<server-ip>:8050` from another computer. Select a storage series and
-the years to compare. Data comes from the local SQLite database.
-Caches warm at startup and refresh every 20 minutes. Open pages check for
-database changes every minute. Debug mode and automatic code reloading are enabled.
+Open http://127.0.0.1:8050. Run the scraper again to refresh the data.
+Raw files and the SQLite database live under `storage/`.
+[notebooks/database.ipynb](notebooks/database.ipynb) has sample SQL queries.
 
-## Data and history
+## Run with Docker
 
-Source: [EIA weekly natural gas storage](https://www.eia.gov/dnav/ng/ng_stor_wkly_s1_w.htm).
-Values are weekly inventory levels in billion cubic feet (`BCF`).
+Requires Docker Engine and your `EIA_API_KEY` in a local `.env` file.
+Prefix the Docker commands with `sudo` if your Linux setup requires it.
+Run these commands from the repo root.
 
-Raw responses go to `storage/raw/`; observations and revisions go to
-`storage/db/main.db`. The data API supports current and `as_of` reads based on
-local capture time.
+1. Build the image:
 
-Lower 48 includes the five regions; Salt and Nonsalt subdivide South Central.
+   ```sh
+   docker build -t commod:local .
+   ```
+
+2. Run the scraper:
+
+   ```sh
+   docker run --rm \
+     --user "$(id -u):$(id -g)" \
+     --env-file .env \
+     --mount "type=bind,source=$(pwd)/storage,target=/app/storage" \
+     commod:local \
+     python -m data.eia.natgas.storage.scrape
+   ```
+
+3. Run the dashboard using the same storage and the Linux host's network:
+
+   ```sh
+   docker run --rm \
+     --user "$(id -u):$(id -g)" \
+     --mount "type=bind,source=$(pwd)/storage,target=/app/storage" \
+     --network host \
+     commod:local \
+     gunicorn --config dash_app/gunicorn_config.py dash_app.app:server
+   ```
+
+Open http://127.0.0.1:8050. Run one dashboard at a time on port 8050.
+Press Ctrl+C to stop it. Raw files, SQLite data, and caches remain in your local
+`storage/` directory after the containers are removed.
+Startup prints the local and network URLs, as it does when running with uv.
+Host networking makes the dashboard available on the Linux host's network interfaces.
+To use a different port, add `--env PORT=9050` before `commod:local`.
 
 ## Repository layout
 
-- `dash_app/` — app, shared components, pages, analysis, charts, caching, refresh jobs, and styling.
+- `dash_app/` — app, components, pages, analysis, charts, caching, refresh jobs, and styling.
 - `data/eia/natgas/storage/` — EIA configuration, scraper, and data reader.
-- `database/` — SQLite schema, reads, and temporal writes.
-- `system/` — global paths and shared scraper lifecycle.
+- `database/` — SQLite schema, reads, and revision-history writes.
+- `system/` — global configuration and shared scraper lifecycle.
 - `utilities/` — shared hashing helper.
-- `storage/` — generated raw snapshots, SQLite data, and reserved cache directory.
-- `notebooks/` — examples for exploring the data, starting with `database.ipynb`.
-- `tests/` — mocked ingestion and revision-history checks.
-
-Open `notebooks/database.ipynb` in VS Code and select the project's `.venv`
-Python environment as its kernel to run the sample SQL queries.
+- `storage/` — generated raw snapshots, SQLite database, and dashboard caches.
+- `notebooks/` — sample SQL queries in `database.ipynb`.
+- `tests/` — scraper, database, dashboard, and server startup checks.
+- `terraform/` — AWS login setup, ECR repository, and GitHub Actions permissions.
 
 ## Tests
 
-Tests use temporary storage and mocked EIA responses:
+Tests use pytest with temporary storage and mocked EIA responses. They cover
+ingestion, revision history, dashboard behavior, and server startup.
 
 ```sh
 uv run --frozen pytest
 ```
 
-## Docker and CI
+## Docker and AWS
 
-`.github/workflows/build.yaml` runs pytest and builds a Linux Docker image on
-pull requests to `master` and pushes to `master`, including PR merges.
-It checks the server configuration inside the image; image publishing and AWS
-deployment come later.
+The [Dockerfile](Dockerfile) packages the app. The
+[GitHub Actions workflow](.github/workflows/build.yaml) tests and builds PRs,
+and is configured to publish the Docker image to AWS ECR on pushes to `master`.
 
-The image runs the dashboard with Gunicorn on port 8050, with one worker and four
-threads. It warms caches and runs the same background refresh job as the local app.
-The scraper can run from the same image by overriding its command with
-`python -m data.eia.natgas.storage.scrape`. Supply persistent storage at `/app/storage`
-and `EIA_API_KEY` at runtime; `.env`, local data, and caches are excluded from the image.
-Populate the database with the scraper before starting the dashboard.
+Terraform files cover the [initial AWS login setup](terraform/bootstrap/README.md)
+and [ECR and GitHub access](terraform/app/README.md). Kubernetes deployment is
+planned.

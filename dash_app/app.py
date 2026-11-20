@@ -30,6 +30,16 @@ def _network_ip():
     return address if not address.startswith("127.") else None
 
 
+def print_startup_urls(port, *, show_network_address=True):
+    """Print browser addresses after the dashboard is ready to serve."""
+    if browser_url := os.environ.get("DASHBOARD_URL"):
+        print(f"Open dashboard: {browser_url}", flush=True)
+    else:
+        print(f"Open locally: http://127.0.0.1:{port}/", flush=True)
+    if show_network_address and (address := _network_ip()):
+        print(f"Network address: http://{address}:{port}/", flush=True)
+
+
 app = Dash(__name__, title="Commod · Natural gas storage", update_title=None)
 server = app.server
 cache_backend.init_cache(server)
@@ -118,9 +128,7 @@ def main():
     try:
         port = int(os.environ.get("PORT", "8050"))
         if os.environ.get("WERKZEUG_RUN_MAIN") != "true":
-            print(f"Open locally: http://127.0.0.1:{port}/", flush=True)
-            if address := _network_ip():
-                print(f"Network address: http://{address}:{port}/", flush=True)
+            print_startup_urls(port)
         app.run(host=os.environ.get("HOST", "0.0.0.0"), port=port, debug=debug, use_reloader=use_reloader)
     finally:
         if scheduler is not None:
