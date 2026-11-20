@@ -1,0 +1,59 @@
+table_name: eia_natgas_storage
+source_url: https://api.eia.gov/v2/natural-gas/stor/wkly/data/
+start_date: '2010-01-01'
+page_size: 5000
+api_key: null
+series:
+  NW2_EPG0_SWO_R48_BCF:
+    region: Lower 48
+    storage_type: all
+  NW2_EPG0_SWO_R31_BCF:
+    region: East
+    storage_type: all
+  NW2_EPG0_SWO_R32_BCF:
+    region: Midwest
+    storage_type: all
+  NW2_EPG0_SWO_R34_BCF:
+    region: Mountain
+    storage_type: all
+  NW2_EPG0_SWO_R35_BCF:
+    region: Pacific
+    storage_type: all
+  NW2_EPG0_SWO_R33_BCF:
+    region: South Central
+    storage_type: all
+  NW2_EPG0_SSO_R33_BCF:
+    region: South Central
+    storage_type: salt
+  NW2_EPG0_SNO_R33_BCF:
+    region: South Central
+    storage_type: nonsalt
+columns:
+  week_ending_date:
+    type: date
+    nullable: false
+  series:
+    type: string
+    nullable: false
+  region:
+    type: string
+    nullable: false
+  storage_type:
+    type: string
+    nullable: false
+  value:
+    type: float
+    nullable: true
+  units:
+    type: string
+    nullable: false
+  valid_from:
+    type: datetime
+    nullable: false
+  valid_to:
+    type: datetime
+    nullable: true
+primary_key:
+  - series
+  - week_ending_date
+  - valid_from

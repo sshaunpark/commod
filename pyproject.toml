@@ -1,0 +1,27 @@
+[project]
+name = "commod"
+version = "0.1.0"
+description = "Weekly EIA natural gas storage data ingestion and research."
+requires-python = ">=3.12"
+dependencies = [
+    "apscheduler>=3.11,<4",
+    "dash>=3,<5",
+    "flask-caching>=2.3,<3",
+    "pandas>=2.2,<4",
+    "plotly>=6,<7",
+    "python-dotenv>=1,<2",
+    "pyyaml>=6,<7",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=6,<8",
+    "pytest>=8,<10",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+package = false
