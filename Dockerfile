@@ -1,6 +1,11 @@
 # syntax=docker/dockerfile:1
 FROM python:3.12-slim-trixie
 
+# Install the security update for zlib from Debian's package repositories.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=ghcr.io/astral-sh/uv:0.12.3 /uv /uvx /bin/
 
 ENV PYTHONUNBUFFERED=1 \
