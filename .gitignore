@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.ipynb_checkpoints/
+.env
+.env.*
+!.env.example
+/tmp/
+/storage/raw/*
+!/storage/raw/.gitkeep
+/storage/db/*
+!/storage/db/.gitkeep
+/storage/cache/*
+!/storage/cache/.gitkeep

@@ -1,0 +1,3 @@
+RAW_DATA_DIR: storage/raw/
+DB_PATH: storage/db/main.db
+CACHE_DIR: storage/cache/
