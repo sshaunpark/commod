@@ -146,6 +146,7 @@ def test_startup_matches_reloader_cache_and_scheduler_ownership(
         monkeypatch.delenv("WERKZEUG_RUN_MAIN", raising=False)
     monkeypatch.delenv("HOST", raising=False)
     monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("DASHBOARD_URL", raising=False)
     events = []
     run_options = {}
     monkeypatch.setattr(storage_cache, "latest_figures_ready", lambda: ready)
@@ -185,6 +186,38 @@ def test_startup_log_filter_hides_the_bind_url_but_keeps_other_messages():
     assert dashboard._hide_bind_url(other)
 
 
+def test_startup_urls_use_the_selected_port_and_host_network_address(monkeypatch, capsys):
+    monkeypatch.delenv("DASHBOARD_URL", raising=False)
+    monkeypatch.setattr(dashboard, "_network_ip", lambda: "192.0.2.10")
+    dashboard.print_startup_urls(9050)
+    assert capsys.readouterr().out == (
+        "Open locally: http://127.0.0.1:9050/\n"
+        "Network address: http://192.0.2.10:9050/\n"
+    )
+
+
+@pytest.mark.parametrize("browser_url", [None, "http://127.0.0.1:9050/"])
+def test_container_urls_support_published_ports_without_advertising_container_ip(
+    monkeypatch, capsys, browser_url,
+):
+    if browser_url:
+        monkeypatch.setenv("DASHBOARD_URL", browser_url)
+    else:
+        monkeypatch.delenv("DASHBOARD_URL", raising=False)
+    monkeypatch.setattr(dashboard, "_network_ip", lambda: pytest.fail("Do not advertise a container IP"))
+    dashboard.print_startup_urls(8050, show_network_address=False)
+    expected = f"Open dashboard: {browser_url}\n" if browser_url else "Open locally: http://127.0.0.1:8050/\n"
+    assert capsys.readouterr().out == expected
+
+
+def test_gunicorn_omits_startup_info_but_keeps_warnings_and_errors():
+    logger = logging.Logger("startup-test")
+    logger.setLevel(gunicorn_config.loglevel.upper())
+    assert not logger.isEnabledFor(logging.INFO)
+    assert logger.isEnabledFor(logging.WARNING)
+    assert logger.isEnabledFor(logging.ERROR)
+
+
 def test_production_worker_warms_before_starting_jobs_and_stops_them_on_exit(monkeypatch):
     events = []
 
@@ -197,11 +230,15 @@ def test_production_worker_warms_before_starting_jobs_and_stops_them_on_exit(mon
         return SimpleNamespace(shutdown=lambda **kwargs: events.append(("shutdown", kwargs)))
 
     monkeypatch.setattr(dashboard, "prepare_dashboard", prepare)
+    monkeypatch.setattr(dashboard, "print_startup_urls", lambda port, **kwargs: events.append(("urls", port, kwargs)))
     monkeypatch.setattr(jobs, "start_cache_jobs", start_jobs)
-    worker = SimpleNamespace()
+    worker = SimpleNamespace(sockets=[SimpleNamespace(getsockname=lambda: ("0.0.0.0", 9050))])
     gunicorn_config.post_worker_init(worker)
     gunicorn_config.worker_exit(None, worker)
-    assert events == ["warm", "scheduler", ("shutdown", {"wait": False})]
+    assert events == [
+        "warm", "scheduler", ("urls", 9050, {}),
+        ("shutdown", {"wait": False}),
+    ]
 
 
 def test_production_worker_does_not_start_jobs_when_cache_warming_fails(monkeypatch):
