@@ -73,3 +73,17 @@ Tests use temporary storage and mocked EIA responses:
 ```sh
 uv run --frozen pytest
 ```
+
+## Docker and CI
+
+`.github/workflows/build.yaml` runs pytest and builds a Linux Docker image on
+pull requests to `master` and pushes to `master`, including PR merges.
+It checks the server configuration inside the image; image publishing and AWS
+deployment come later.
+
+The image runs the dashboard with Gunicorn on port 8050, with one worker and four
+threads. It warms caches and runs the same background refresh job as the local app.
+The scraper can run from the same image by overriding its command with
+`python -m data.eia.natgas.storage.scrape`. Supply persistent storage at `/app/storage`
+and `EIA_API_KEY` at runtime; `.env`, local data, and caches are excluded from the image.
+Populate the database with the scraper before starting the dashboard.

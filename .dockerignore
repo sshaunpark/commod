@@ -1,0 +1,16 @@
+.git/
+.github/
+.venv/
+.env
+.env.*
+.aws/
+.agents/
+.codex/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+**/.ipynb_checkpoints/
+storage/
+notebooks/
+tests/
+tmp/

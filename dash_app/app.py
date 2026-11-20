@@ -89,7 +89,8 @@ def load_catalog(n_intervals, previous_catalog=None, status_class=None):
     return None, message, "status-banner status-banner--error"
 
 
-def main():
+def prepare_dashboard(*, force=False):
+    """Configure logging and warm caches before a server starts handling requests."""
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     logging.getLogger("apscheduler").setLevel(logging.WARNING)
@@ -98,13 +99,16 @@ def main():
     app.logger.addFilter(_hide_bind_url)
 
     # The parent warms caches once; the reloader child reuses them when valid.
-    if os.environ.get("WERKZEUG_RUN_MAIN") != "true" or not storage_cache.latest_figures_ready():
+    if force or os.environ.get("WERKZEUG_RUN_MAIN") != "true" or not storage_cache.latest_figures_ready():
         print("Preparing storage data…", flush=True)
         storage_cache.warm_storage_data()
         print("Preparing seasonality charts…", flush=True)
         storage_cache.warm_storage_figures()
         print("Dashboard caches ready.", flush=True)
 
+
+def main():
+    prepare_dashboard()
     debug = True
     use_reloader = True
     # Only the serving process runs the background refresh job.
