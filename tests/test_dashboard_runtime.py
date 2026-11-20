@@ -16,7 +16,7 @@ from data.eia.natgas.storage import api
 from data.eia.natgas.storage.scrape import EiaStorageScraper
 from database import database
 from database.schema import initialize_database
-from dash_app import app as dashboard, jobs
+from dash_app import app as dashboard, gunicorn_config, jobs
 from dash_app.analysis.storage import DEFAULT_SERIES
 from dash_app.caching import backend, storage as storage_cache
 from dash_app.pages import storage as page
@@ -183,6 +183,37 @@ def test_startup_log_filter_hides_the_bind_url_but_keeps_other_messages():
     other = logging.LogRecord("dash", logging.WARNING, "", 0, "A real warning", (), None)
     assert not dashboard._hide_bind_url(bind)
     assert dashboard._hide_bind_url(other)
+
+
+def test_production_worker_warms_before_starting_jobs_and_stops_them_on_exit(monkeypatch):
+    events = []
+
+    def prepare(*, force):
+        assert force is True
+        events.append("warm")
+
+    def start_jobs():
+        events.append("scheduler")
+        return SimpleNamespace(shutdown=lambda **kwargs: events.append(("shutdown", kwargs)))
+
+    monkeypatch.setattr(dashboard, "prepare_dashboard", prepare)
+    monkeypatch.setattr(jobs, "start_cache_jobs", start_jobs)
+    worker = SimpleNamespace()
+    gunicorn_config.post_worker_init(worker)
+    gunicorn_config.worker_exit(None, worker)
+    assert events == ["warm", "scheduler", ("shutdown", {"wait": False})]
+
+
+def test_production_worker_does_not_start_jobs_when_cache_warming_fails(monkeypatch):
+    def fail_warming(**kwargs):
+        raise OSError("Storage is unavailable")
+
+    monkeypatch.setattr(dashboard, "prepare_dashboard", fail_warming)
+    monkeypatch.setattr(jobs, "start_cache_jobs", lambda: pytest.fail("Jobs must wait for startup"))
+    worker = SimpleNamespace()
+    with pytest.raises(OSError, match="Storage is unavailable"):
+        gunicorn_config.post_worker_init(worker)
+    gunicorn_config.worker_exit(None, worker)
 
 
 def test_background_refresh_has_one_coalescing_job_and_a_twenty_minute_interval():
