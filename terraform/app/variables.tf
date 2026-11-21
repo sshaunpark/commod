@@ -21,6 +21,29 @@ variable "project_name" {
   default     = "commod"
 }
 
+variable "eia_api_key" {
+  description = "EIA API key supplied locally when running Terraform."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    condition     = length(trimspace(var.eia_api_key)) > 0 && var.eia_api_key != "REPLACE_WITH_API_KEY"
+    error_message = "Supply a nonempty EIA API key."
+  }
+}
+
+variable "eia_api_key_version" {
+  description = "Increment when replacing the stored EIA API key."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.eia_api_key_version >= 1 && floor(var.eia_api_key_version) == var.eia_api_key_version
+    error_message = "The EIA API key version must be a positive integer."
+  }
+}
+
 variable "github_repository" {
   description = "GitHub owner/repository allowed to publish images."
   type        = string
