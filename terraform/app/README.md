@@ -2,20 +2,27 @@
 
 Creates the private `commod` ECR repository in account `471112859197`, region
 `us-east-1`, plus the GitHub identity provider and `commod-github-actions` upload
-role. This directory has its own state, separate from the administrator login
-managed by `../bootstrap/`.
+role, and the `commod/eia/api_key` Secrets Manager secret. This directory has its
+own state, separate from the administrator login managed by `../bootstrap/`.
 
 Sign in using `aws login --profile commod --region us-east-1 --remote`, then run
-from this directory:
+from the repository root:
 
 ```sh
 export AWS_PROFILE=commod
-terraform init
-terraform plan
+terraform -chdir=terraform/app init
+uv run --frozen python terraform/run.py plan
 ```
 
-Review the plan before running `terraform apply`. After applying,
-`terraform output -raw ecr_repository_url` gives the image destination.
+Review the plan before running `uv run --frozen python terraform/run.py apply`.
+The runner reads `EIA_API_KEY` from the local `.env` and passes it to Terraform
+through a child-process environment variable. The input is sensitive and
+ephemeral, and the secret uses `secret_string_wo`, so its value is omitted from
+Terraform's saved plan and state. Increment `eia_api_key_version` when replacing
+the stored key. The `eia_api_key_secret_arn` output identifies the stored secret.
+
+After applying, `terraform -chdir=terraform/app output -raw ecr_repository_url`
+gives the image destination.
 `github_actions.tf` trusts only the exact `sshaunpark/commod` repository identity
 on `master`, including GitHub's immutable owner and repository IDs. The role can
 authenticate to ECR and upload/read images in the `commod` repository. It cannot
