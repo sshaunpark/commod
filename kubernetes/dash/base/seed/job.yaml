@@ -1,0 +1,82 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: storage-seed
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app: storage-seed
+    spec:
+      serviceAccountName: commod-storage-seed
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        fsGroup: 10001
+      initContainers:
+        - name: read-eia-key
+          image: public.ecr.aws/aws-cli/aws-cli:2.41.2
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              umask 077
+              aws secretsmanager get-secret-value \
+                --secret-id "$EIA_SECRET_ARN" --region "$AWS_REGION" \
+                --query SecretString --output text --no-cli-pager > /run/eia/api_key
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: eia-key, mountPath: /run/eia}
+      containers:
+        - name: scrape
+          image: commod
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              export EIA_API_KEY="$(cat /run/eia/api_key)"
+              python -m data.eia.natgas.storage.scrape
+              python - <<'PY'
+              import os
+              import sqlite3
+              import boto3
+              from system.config_reader import read_config
+
+              with sqlite3.connect(read_config()["DB_PATH"]) as source, sqlite3.connect("/tmp/dashboard.db") as snapshot:
+                  source.backup(snapshot)
+                  snapshot.execute("PRAGMA journal_mode=DELETE")
+              key = "dash/database/" + os.environ["SNAPSHOT_ID"] + ".db"
+              boto3.client("s3").upload_file("/tmp/dashboard.db", os.environ["SNAPSHOT_BUCKET"], key)
+              PY
+          env:
+            - name: SNAPSHOT_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['batch.kubernetes.io/controller-uid']
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: storage, mountPath: /app/storage}
+            - {name: eia-key, mountPath: /run/eia, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: storage
+          persistentVolumeClaim: {claimName: storage}
+        - name: eia-key
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}

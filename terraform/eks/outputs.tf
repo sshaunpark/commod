@@ -41,3 +41,11 @@ output "storage_zone" {
 output "storage_size_gib" {
   value = aws_ebs_volume.storage.size
 }
+
+output "dash_node_port" {
+  value = local.dash_node_port
+}
+
+output "dash_hostname" {
+  value = aws_lb.dash.dns_name
+}

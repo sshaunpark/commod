@@ -85,7 +85,8 @@ and caches persist in the mounted `storage/` directory.
 - `storage/` — generated raw snapshots, SQLite database, dashboard caches, and backtest files.
 - `notebooks/` — sample SQL queries in `database.ipynb`.
 - `tests/` — scraper, database, dashboard, and server startup checks.
-- `terraform/` — AWS login setup, ECR repository, and GitHub Actions permissions.
+- `terraform/` — AWS infrastructure, permissions, and [infrastructure commands](terraform/README.md).
+- `kubernetes/dash/` — Dash manifests and [deployment commands](kubernetes/dash/README.md).
 
 ## Tests
 
@@ -104,3 +105,4 @@ and is configured to publish the Docker image to AWS ECR on pushes to `master`.
 
 Terraform files cover the [initial AWS login setup](terraform/bootstrap/README.md)
 and [ECR and GitHub access](terraform/app/README.md).
+Dash deployment and rollback use [kubectl](kubernetes/dash/README.md).

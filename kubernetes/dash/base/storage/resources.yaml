@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: commod
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: commod-storage-seed
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dash
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: commod-storage
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteOnce]
+  volumeMode: Filesystem
+  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    name: storage
+    namespace: commod
+  csi:
+    driver: ebs.csi.aws.com
+    volumeHandle: supplied-by-terraform-output
+    fsType: ext4
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: topology.kubernetes.io/zone
+              operator: In
+              values: [us-east-1a]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: storage
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeName: commod-storage
+  storageClassName: ""
+  resources:
+    requests:
+      storage: 10Gi
