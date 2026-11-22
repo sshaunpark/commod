@@ -41,6 +41,7 @@ resource "aws_iam_role" "pod" {
   for_each = {
     ebs  = { namespace = "kube-system", service_account = "ebs-csi-controller-sa" }
     seed = { namespace = local.namespace, service_account = local.seed_service_account }
+    dash = { namespace = local.namespace, service_account = "dash" }
   }
 
   name = "${var.project_name}-eks-${each.key}"
@@ -75,5 +76,28 @@ resource "aws_iam_role_policy" "seed" {
       Action   = "secretsmanager:GetSecretValue"
       Resource = data.aws_secretsmanager_secret.eia.arn
     }]
+  })
+}
+
+resource "aws_iam_role_policy" "dash" {
+  name = "read-dummy-backtests"
+  role = aws_iam_role.pod["dash"].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = "arn:aws:s3:::${local.backtest_bucket}"
+        Condition = {
+          StringLike = { "s3:prefix" = "backtests/natgas/runs/*" }
+        }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "arn:aws:s3:::${local.backtest_bucket}/backtests/natgas/runs/*"
+      }
+    ]
   })
 }

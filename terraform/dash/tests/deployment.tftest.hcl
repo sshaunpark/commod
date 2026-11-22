@@ -25,6 +25,7 @@ override_data {
       project_name           = "commod"
       namespace              = "commod"
       seed_service_account   = "commod-storage-seed"
+      backtest_storage_root  = "s3://commod-471112859197-us-east-1-backtests"
       eia_api_key_secret_arn = "arn:aws:secretsmanager:us-east-1:471112859197:secret:commod/eia/api_key-example"
       storage_volume_id      = "vol-0123456789abcdef0"
       storage_size_gib       = 10

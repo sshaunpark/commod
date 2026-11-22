@@ -12,7 +12,7 @@ from dash.exceptions import PreventUpdate
 from database.database import get_change_token
 from dash_app.caching import backend as cache_backend, storage as storage_cache
 from dash_app.jobs import start_cache_jobs
-from dash_app.pages import storage
+from dash_app.pages import backtests, storage
 
 
 def _hide_bind_url(record):
@@ -40,7 +40,7 @@ def print_startup_urls(port, *, show_network_address=True):
         print(f"Network address: http://{address}:{port}/", flush=True)
 
 
-app = Dash(__name__, title="Commod · Natural gas storage", update_title=None)
+app = Dash(__name__, title="Commod · Natural gas", update_title=None)
 server = app.server
 cache_backend.init_cache(server)
 
@@ -51,10 +51,17 @@ def create_layout(initial=None):
         dcc.Interval(id="auto-refresh", interval=60_000, n_intervals=0),
         html.Header([
             html.Span("commod", className="brand"),
-            html.Span("Natural gas storage", className="brand-description"),
+            html.Span("Natural gas", className="brand-description"),
         ], className="app-header"),
-        html.Div(id="app-status", className="status-banner"),
-        storage.layout(initial),
+        dcc.Tabs(id="dashboard-page", value="storage", className="page-tabs", children=[
+            dcc.Tab(label="Storage", value="storage", className="page-tab", selected_className="page-tab--selected"),
+            dcc.Tab(label="Dummy backtests", value="backtests", className="page-tab", selected_className="page-tab--selected"),
+        ]),
+        html.Div([
+            html.Div(id="app-status", className="status-banner"),
+            storage.layout(initial),
+        ], id="storage-page"),
+        html.Div(backtests.layout(), id="backtests-page", style={"display": "none"}),
         html.Footer([
             "Source: ",
             html.A("U.S. Energy Information Administration",
@@ -72,6 +79,14 @@ def serve_layout():
 
 
 app.layout = serve_layout
+
+
+@callback(
+    Output("storage-page", "style"), Output("backtests-page", "style"),
+    Input("dashboard-page", "value"),
+)
+def select_page(page):
+    return ({"display": "none"}, {}) if page == "backtests" else ({}, {"display": "none"})
 
 
 @callback(

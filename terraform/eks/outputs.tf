@@ -22,6 +22,10 @@ output "seed_service_account" {
   value = local.seed_service_account
 }
 
+output "backtest_storage_root" {
+  value = "s3://${local.backtest_bucket}"
+}
+
 output "eia_api_key_secret_arn" {
   value = data.aws_secretsmanager_secret.eia.arn
 }

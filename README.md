@@ -4,7 +4,8 @@ An example Python repository showing how to structure data scrapers, a Dash
 application, and CI/CD workflows in one codebase.
 
 The example app downloads public [EIA natural gas storage data](https://www.eia.gov/dnav/ng/ng_stor_wkly_s1_w.htm),
-saves raw responses and SQLite data, and shows one seasonality chart in Dash.
+saves raw responses and SQLite data, and shows storage seasonality and dummy
+strategy returns in separate Dash tabs.
 
 ## Run with uv
 
@@ -22,6 +23,18 @@ uv run --frozen python -m dash_app.app
 Open http://127.0.0.1:8050. Run the scraper again to refresh the data.
 Raw files and the SQLite database live under `storage/`.
 [notebooks/database.ipynb](notebooks/database.ipynb) has sample SQL queries.
+
+To read S3 runs in the **Dummy backtests** tab, launch with your AWS profile:
+
+```sh
+AWS_PROFILE=commod uv run --frozen python -m dash_app.app
+```
+
+The tab plots completed strategies and refreshes every 30 seconds while jobs
+finish. Thin gray curves show cumulative returns; the best completed strategy
+is blue. The S3 location is `BACKTEST_STORAGE_ROOT` in `system/global_config.yaml`.
+The environment variable of the same name can point to another S3 root or a
+local directory containing backtest runs.
 
 ## Run with Docker
 
