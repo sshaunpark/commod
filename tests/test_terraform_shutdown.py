@@ -1,4 +1,4 @@
-"""Verify that shutdown preserves storage, restores source, and orders deletion."""
+"""Infrastructure shutdown retains the data disk and never manages Kubernetes."""
 
 import json
 import subprocess
@@ -51,26 +51,21 @@ def test_apply_refuses_unsafe_plan_before_any_deletion(project, monkeypatch, res
     assert len(calls) == 1 and "apply" not in calls[0]
 
 
-@pytest.mark.parametrize("interrupted", [False, True])
-def test_failed_plan_restores_source_and_cannot_be_applied(project, monkeypatch, interrupted):
+def test_requires_handoff_before_shutdown(project, monkeypatch):
     set_resources(project, "dash", [{"mode": "managed", "type": "kubernetes_deployment_v1", "name": "dash"}])
-    source = project / "terraform/dash/storage.tf"
-    original = 'prevent_destroy = true\nprevent_destroy = true\n"Retain"\n'
-    source.write_text(original)
+    monkeypatch.setattr(shutdown.subprocess, "run", lambda *args, **kwargs: pytest.fail("Handoff required first"))
+    with pytest.raises(SystemExit):
+        shutdown.main(["plan"])
+
+
+def test_failed_plan_cannot_be_applied(project, monkeypatch):
+    set_resources(project, "eks", [{"mode": "managed", "type": "aws_iam_role", "name": "node"}])
 
     def run(command, **kwargs):
-        assert source.read_text().count("prevent_destroy = false") == 2
-        if interrupted:
-            raise KeyboardInterrupt
         raise subprocess.CalledProcessError(1, command)
 
     monkeypatch.setattr(shutdown.subprocess, "run", run)
-    if interrupted:
-        with pytest.raises(KeyboardInterrupt):
-            shutdown.main(["plan"])
-    else:
-        assert shutdown.main(["plan"]) == 1
-    assert source.read_text() == original
+    assert shutdown.main(["plan"]) == 1
     assert not (project / "tmp/terraform-shutdown/pending.json").exists()
 
 
@@ -85,12 +80,11 @@ def test_old_noop_plan_cannot_claim_a_new_cluster_is_stopped(project, monkeypatc
     monkeypatch.setattr(shutdown.subprocess, "run", lambda *args, **kwargs: pytest.fail("Reject stale plan first"))
     assert shutdown.main(["plan"]) == 0
     set_resources(project, "eks", [{"mode": "managed", "type": "aws_eks_cluster", "name": "commod"}])
-    with pytest.raises(SystemExit) as error:
+    with pytest.raises(SystemExit):
         shutdown.main(["apply"])
-    assert error.value.code == 2
 
 
-def test_eks_destroy_targets_exclude_the_data_disk(project, monkeypatch):
+def test_destroy_targets_only_aws_and_excludes_the_data_disk(project, monkeypatch):
     set_resources(project, "eks", [
         {"mode": "managed", "type": "aws_ebs_volume", "name": "storage"},
         {"mode": "managed", "type": "aws_iam_role", "name": "node"},
@@ -105,23 +99,15 @@ def test_eks_destroy_targets_exclude_the_data_disk(project, monkeypatch):
     assert shutdown.main(["plan"]) == 0
     assert "-target=aws_iam_role.node" in calls[0]
     assert not any("-target=aws_ebs_volume" in argument for argument in calls[0])
+    assert all(command[1] == "-chdir=terraform/eks" for command in calls)
+    assert shutdown.main(["apply"]) == 0
+    assert json.loads((project / "tmp/terraform-shutdown/pending.json").read_text()) == []
 
 
-def test_apply_destroys_dash_before_eks_and_records_progress(project, monkeypatch):
+def test_rejects_old_mixed_kubernetes_shutdown_plan(project, monkeypatch):
     directory = project / "tmp/terraform-shutdown"
     directory.mkdir(parents=True)
-    manifest = directory / "pending.json"
-    manifest.write_text('["dash", "eks"]')
-    applied = []
-
-    def run(command, **kwargs):
-        if "apply" in command:
-            applied.append(command[1])
-            if len(applied) == 2:
-                assert json.loads(manifest.read_text()) == ["eks"]
-        return SimpleNamespace(stdout='{"resource_changes": []}')
-
-    monkeypatch.setattr(shutdown.subprocess, "run", run)
-    assert shutdown.main(["apply"]) == 0
-    assert applied == ["-chdir=terraform/dash", "-chdir=terraform/eks"]
-    assert json.loads(manifest.read_text()) == []
+    (directory / "pending.json").write_text('["dash", "eks"]')
+    monkeypatch.setattr(shutdown.subprocess, "run", lambda *args, **kwargs: pytest.fail("Reject old mixed plan"))
+    with pytest.raises(SystemExit):
+        shutdown.main(["apply"])

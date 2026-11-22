@@ -8,8 +8,8 @@ Publishing an image does not deploy it.
 | --- | --- |
 | `bootstrap/` | Administrator IAM login; [setup](bootstrap/README.md) |
 | `app/` | ECR, GitHub upload role, EIA secret, and backtest S3 bucket; [setup](app/README.md) |
-| `eks/` | Network, EKS cluster, one worker, EBS disk, and pod permissions |
-| `dash/` | Kubernetes storage, initial scrape job, and Dash deployment |
+| `eks/` | Network, EKS cluster, three workers, EBS disk, load balancer, and pod permissions |
+| `dash/` | One-time retirement of the previous Dash Terraform state; [handoff](dash/README.md) |
 | `batch/` | Fargate compute, queue, job definition, networking, and IAM for dummy backtests; [commands](batch/README.md) |
 
 Each directory has separate local state. Retain and back up those state files;
@@ -61,11 +61,10 @@ then initialize, plan, and apply `terraform/batch/` as documented there. These
 Terraform commands create infrastructure; submitting a dummy run is a separate
 [runner command](../backtests/natgas/README.md).
 
-## Start or restart EKS and Dash
+## Start or restart EKS
 
-Use this sequence for initial deployment or after a shutdown. Apply EKS first;
-the Dash configuration needs an existing cluster. The original local state lets
-Terraform reuse the retained EBS disk. These configurations do not need `.env`.
+Apply infrastructure first. The original local state lets Terraform reuse the
+retained EBS disk. This configuration does not need `.env`.
 
 ```sh
 export TF_VAR_admin_cidr="$(curl -fsSL https://checkip.amazonaws.com)/32"
@@ -74,93 +73,45 @@ terraform -chdir=terraform/eks plan -out=eks.tfplan
 terraform -chdir=terraform/eks apply eks.tfplan
 ```
 
-After EKS finishes:
+This creates the AWS infrastructure, including the load balancer. It does not
+start Dash or run a scraper.
+
+## Deploy and operate Dash
+
+Use the [Kubernetes deployment commands](../kubernetes/dash/README.md) after EKS
+finishes. Existing installations first need the [one-time state handoff](dash/README.md).
 
 ```sh
-terraform -chdir=terraform/dash init
-terraform -chdir=terraform/dash plan -out=dash.tfplan
-terraform -chdir=terraform/dash apply dash.tfplan
+uv run --frozen python kubernetes/dash/deploy.py
 ```
 
-The plan selects the most recently published ECR image and pins its digest.
-The `storage-seed` Job reads the key from Secrets Manager and runs one scrape
-before Dash starts. It preserves existing database revisions and raw files on
-EBS; it does not upload local `storage/`. It runs when created or replaced,
-including when the selected image changes. There is no recurring scrape schedule.
-
-## Open Dash locally
-
-With Linux `kubectl` installed for the cluster's Kubernetes version:
-
-```sh
-aws eks update-kubeconfig --profile commod --region us-east-1 --name commod
-kubectl --namespace commod port-forward service/dash 8050:8050
-```
-
-Open `http://127.0.0.1:8050/`. Port forwarding must remain running. Ending it
-closes local access; Dash, the worker, and the cluster continue running and billing.
-The service is internal; no public load balancer is provisioned.
-
-## Deploy a newer image
-
-Once the GitHub pipeline has published the image to ECR:
-
-```sh
-terraform -chdir=terraform/dash plan -out=dash.tfplan
-terraform -chdir=terraform/dash apply dash.tfplan
-```
-
-Inspect `deployed_image` in the plan to check the selected digest. An image change
-replaces the seed Job and updates Dash. The EBS disk is retained. If EKS is shut
-down, use the full start/restart sequence instead.
-
-## Recreate Dash
-
-To replace the Dash deployment without recreating the cluster or storage:
-
-```sh
-terraform -chdir=terraform/dash plan -replace=kubernetes_deployment_v1.dash -out=dash.tfplan
-terraform -chdir=terraform/dash apply dash.tfplan
-```
-
-This plan also checks for a newer ECR image, as any Dash plan does.
-
-## Run the scraper again
-
-With the cluster running, replace the completed one-time Job:
-
-```sh
-terraform -chdir=terraform/dash plan -replace=kubernetes_job_v1.seed -out=dash.tfplan
-terraform -chdir=terraform/dash apply dash.tfplan
-```
-
-The Job reads the current secret and updates the database on EBS. Inspect its
-result with `kubectl --namespace commod get jobs,pods`.
+Releases, restarts, rollbacks, and scraper Jobs use kubectl. The deploy helper
+reads infrastructure outputs and pins an ECR image digest. GitHub Actions still
+only builds and publishes images; deployment remains a separate command.
 
 ## Shut down EKS while keeping the data
 
+Stop the application first, then plan and remove its AWS infrastructure:
+
 ```sh
+kubectl --namespace commod delete deployment/dash job/storage-seed --ignore-not-found --cascade=foreground
 uv run --frozen python terraform/shutdown.py plan
 uv run --frozen python terraform/shutdown.py apply
 ```
 
-The helper plans deletion of the Kubernetes resources first, followed by the
-cluster, worker, and related networking/IAM/logging resources. It excludes the
-application EBS disk and rejects plans containing disk deletion, creation, or
-updates. Plans are saved under ignored `tmp/terraform-shutdown/` for review and
-are applied only by the second command. If an operation fails, generate fresh
-plans from the remaining state before retrying.
+The helper manages only AWS infrastructure. It removes the cluster, workers,
+load balancer, and related networking/IAM/logging resources while retaining the
+application EBS disk. It rejects plans containing disk deletion, creation, or
+updates. Review the plan before running the apply command. Plans are saved under
+ignored `tmp/terraform-shutdown/`. After an interrupted shutdown, generate a
+fresh plan before retrying. Complete the ownership handoff first if the old
+Dash Terraform state still manages Kubernetes resources.
 
-The Kubernetes volume objects have deletion protection. While planning, the
-helper temporarily relaxes those two guards and restores the source file in a
-`finally` block. Their reclaim policy stays `Retain`; the AWS disk's own deletion
-protection is never changed. Terraform definitions remain ready for the next start.
-Do not run another Terraform command concurrently with the shutdown helper.
-
-The worker's 20 GiB boot disk is deleted with the worker. The 10 GiB data disk,
-ECR images, API secret, and administrator login remain. Storage and Secrets
-Manager charges continue. Shutdown does not delete the database or create a backup.
-An ordinary `terraform destroy` is blocked by the storage protections.
+The Kubernetes PV reclaim policy is `Retain`; deleting the cluster does not
+delete the application disk. Worker boot disks are deleted with their machines.
+ECR images, the S3 bucket, API secret, and administrator login remain. Storage
+and Secrets Manager charges continue. Terraform definitions remain ready for
+the next start. An ordinary `terraform destroy` is blocked by EBS protection.
 
 ## Update the EIA key
 
@@ -203,23 +154,22 @@ In the AWS console, select **N. Virginia (`us-east-1`)**:
 | Location | What to check |
 | --- | --- |
 | EKS → Clusters → commod | Cluster status, Compute, Add-ons, and Resources in namespace `commod` |
-| EC2 → Instances | The `commod-eks-worker` machine |
+| EC2 → Instances | Three `commod-eks-worker` machines |
+| EC2 → Load Balancers | `commod-dash` and its DNS name |
 | EC2 → Elastic Block Store → Volumes | Encrypted 10 GiB `commod-storage`; `In-use` while mounted, `Available` after shutdown |
 
-After shutdown, the cluster is absent and the worker is terminated. The data disk
-remains. The configuration uses one `t3.medium` worker and one Dash replica in one
-availability zone; replacements can interrupt service. EKS standard support is
-$0.10/hour plus worker, disk, public IPv4, and logging charges.
-[AWS EKS pricing](https://aws.amazon.com/eks/pricing/).
+After shutdown, the cluster and load balancer are absent and the workers are
+terminated. The data disk remains. The current configuration places three
+`t3.medium` workers and their Dash replicas in one availability zone; it does
+not protect against an availability-zone outage.
 
 ## Validate changes
 
 ```sh
 terraform -chdir=terraform/eks validate
-terraform -chdir=terraform/dash validate
-terraform -chdir=terraform/dash test
+uv run --frozen pytest
 ```
 
-Initialize providers first if needed. The workload tests use mock providers and
-do not contact a cluster. Run `uv run --frozen pytest` for the Python tests,
-including the Terraform helper tests.
+Initialize providers first if needed. Python tests cover deployment rendering,
+Job reuse, rollout failure handling, and infrastructure shutdown without making
+AWS changes.

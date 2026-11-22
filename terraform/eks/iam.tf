@@ -71,11 +71,18 @@ resource "aws_iam_role_policy" "seed" {
   role = aws_iam_role.pod["seed"].id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = "secretsmanager:GetSecretValue"
-      Resource = data.aws_secretsmanager_secret.eia.arn
-    }]
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = data.aws_secretsmanager_secret.eia.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "arn:aws:s3:::${local.backtest_bucket}/dash/database/*"
+      }
+    ]
   })
 }
 
@@ -94,9 +101,12 @@ resource "aws_iam_role_policy" "dash" {
         }
       },
       {
-        Effect   = "Allow"
-        Action   = "s3:GetObject"
-        Resource = "arn:aws:s3:::${local.backtest_bucket}/backtests/natgas/runs/*"
+        Effect = "Allow"
+        Action = "s3:GetObject"
+        Resource = [
+          "arn:aws:s3:::${local.backtest_bucket}/backtests/natgas/runs/*",
+          "arn:aws:s3:::${local.backtest_bucket}/dash/database/*",
+        ]
       }
     ]
   })

@@ -1,4 +1,4 @@
-"""Plan or apply an EKS shutdown while retaining the application data disk."""
+"""Plan or apply AWS infrastructure shutdown while retaining the application data disk."""
 
 import argparse
 import json
@@ -21,7 +21,7 @@ def managed_resources(stack):
             if resource["mode"] == "managed"]
 
 
-def check_plan(plan, stack):
+def check_plan(plan):
     """Reject creates, updates, disk deletion, or operations outside this stack."""
     for resource in plan.get("resource_changes", []):
         if resource["mode"] != "managed":
@@ -29,9 +29,8 @@ def check_plan(plan, stack):
         actions = resource["change"]["actions"]
         if actions == ["no-op"]:
             continue
-        prefix = "kubernetes_" if stack == "dash" else "aws_"
         if (actions != ["delete"] or resource["type"] == "aws_ebs_volume"
-                or not resource["type"].startswith(prefix)):
+                or not resource["type"].startswith("aws_")):
             raise ValueError(f"Refusing unexpected shutdown action: {resource['address']} {actions}")
 
 
@@ -51,76 +50,58 @@ def main(argv=None):
     directory.mkdir(parents=True, exist_ok=True)
     manifest = directory / "pending.json"
 
-    def run(stack, *arguments, capture=False):
+    def run(*arguments, capture=False):
         return subprocess.run(
-            [executable, f"-chdir=terraform/{stack}", *map(str, arguments)],
+            [executable, "-chdir=terraform/eks", *map(str, arguments)],
             cwd=PROJECT_ROOT, env=environment, check=True, text=True,
             stdout=subprocess.PIPE if capture else None,
         )
 
-    def verify(stack):
-        result = run(stack, "show", "-json", directory / f"{stack}.tfplan", capture=True)
-        check_plan(json.loads(result.stdout), stack)
+    def verify():
+        result = run("show", "-json", directory / "eks.tfplan", capture=True)
+        check_plan(json.loads(result.stdout))
 
     try:
+        if managed_resources("dash"):
+            raise ValueError("Complete the one-time handoff in terraform/dash/README.md first.")
         if args.command == "apply":
             if not manifest.exists():
                 raise ValueError("Run shutdown.py plan successfully before applying.")
             stacks = json.loads(manifest.read_text())
-            if stacks not in ([], ["dash"], ["eks"], ["dash", "eks"]):
+            if stacks not in ([], ["eks"]):
                 raise ValueError("Invalid shutdown plan list; generate fresh plans.")
-            for stack in ("dash", "eks"):
-                if stack not in stacks and any(resource["type"] != "aws_ebs_volume"
-                                                for resource in managed_resources(stack)):
-                    raise ValueError("Deployment state changed; generate fresh shutdown plans.")
-            for stack in stacks:
-                verify(stack)
-            for index, stack in enumerate(stacks):
-                run(stack, "apply", "-input=false", directory / f"{stack}.tfplan")
-                manifest.write_text(json.dumps(stacks[index + 1:]))
+            if not stacks and any(resource["type"] != "aws_ebs_volume" for resource in managed_resources("eks")):
+                raise ValueError("Deployment state changed; generate fresh shutdown plans.")
+            if stacks:
+                verify()
+                run("apply", "-input=false", directory / "eks.tfplan")
+                manifest.write_text("[]")
             print("Shutdown complete. The data disk, ECR repository, and API secret are retained.")
             return 0
 
         manifest.unlink(missing_ok=True)
-        for stack in ("dash", "eks"):
-            (directory / f"{stack}.tfplan").unlink(missing_ok=True)
-        resources = {stack: managed_resources(stack) for stack in ("dash", "eks")}
+        (directory / "eks.tfplan").unlink(missing_ok=True)
+        targets = [resource for resource in managed_resources("eks") if resource["type"] != "aws_ebs_volume"]
         stacks = []
-        for stack in ("dash", "eks"):
-            targets = [resource for resource in resources[stack] if resource["type"] != "aws_ebs_volume"]
-            if not targets:
-                continue
-            plan = directory / f"{stack}.tfplan"
+        if targets:
+            plan = directory / "eks.tfplan"
             arguments = ["plan", "-destroy", "-input=false", f"-out={plan}"]
-            if stack == "dash":
-                source = PROJECT_ROOT / "terraform/dash/storage.tf"
-                original = source.read_text()
-                if original.count("prevent_destroy = true") != 2 or '"Retain"' not in original:
-                    raise ValueError("The Kubernetes storage protections changed; review shutdown.py first.")
-                try:
-                    # Only Kubernetes metadata can be destroyed. Restore its
-                    # source protections even if planning fails or is interrupted.
-                    source.write_text(original.replace("prevent_destroy = true", "prevent_destroy = false"))
-                    run(stack, *arguments)
-                finally:
-                    source.write_text(original)
-            else:
-                # A targeted destroy retains the independently managed disk.
-                # admin_cidr is required by the configuration but unused here.
-                cidr = "127.0.0.1/32"
-                for resource in targets:
-                    if resource["type"] == "aws_eks_cluster":
-                        cidr = resource["instances"][0]["attributes"]["vpc_config"][0]["public_access_cidrs"][0]
-                arguments.append(f"-var=admin_cidr={cidr}")
-                arguments.extend(f"-target={resource['type']}.{resource['name']}" for resource in targets)
-                run(stack, *arguments)
-            verify(stack)
-            stacks.append(stack)
+            # A targeted destroy retains the independently managed disk.
+            # admin_cidr is required by the configuration but unused here.
+            cidr = "127.0.0.1/32"
+            for resource in targets:
+                if resource["type"] == "aws_eks_cluster":
+                    cidr = resource["instances"][0]["attributes"]["vpc_config"][0]["public_access_cidrs"][0]
+            arguments.append(f"-var=admin_cidr={cidr}")
+            arguments.extend(f"-target={resource['type']}.{resource['name']}" for resource in targets)
+            run(*arguments)
+            verify()
+            stacks.append("eks")
         manifest.write_text(json.dumps(stacks))
         if stacks:
-            print("Shutdown plans saved. Review the output, then run shutdown.py apply.")
+            print("AWS shutdown plans saved. Stop Dash with kubectl before running shutdown.py apply.")
         else:
-            print("No cluster or Dash resources remain in local state; no shutdown is needed.")
+            print("No cluster resources remain in local state; no shutdown is needed.")
         return 0
     except subprocess.CalledProcessError as error:
         return error.returncode

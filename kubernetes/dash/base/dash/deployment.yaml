@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dash
+spec:
+  replicas: 3
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+  selector:
+    matchLabels: {app: dash}
+  template:
+    metadata:
+      labels: {app: dash}
+    spec:
+      serviceAccountName: dash
+      automountServiceAccountToken: false
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app: dash}
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        fsGroup: 10001
+      # Each replica downloads the same immutable database into its own volume.
+      initContainers:
+        - name: read-database-snapshot
+          image: commod
+          command: [python, -c]
+          args:
+            - |
+              import os
+              from pathlib import Path
+              import boto3
+              from system.config_reader import read_config
+
+              destination = Path(read_config()["DB_PATH"])
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              Path(read_config()["CACHE_DIR"]).mkdir(parents=True, exist_ok=True)
+              boto3.client("s3").download_file(os.environ["SNAPSHOT_BUCKET"], os.environ["SNAPSHOT_KEY"], str(destination))
+          env:
+            - {name: SNAPSHOT_BUCKET, value: supplied-by-deploy}
+            - {name: SNAPSHOT_KEY, value: supplied-by-deploy}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: storage, mountPath: /app/storage}
+            - {name: tmp, mountPath: /tmp}
+      containers:
+        - name: dash
+          image: commod
+          command: [gunicorn]
+          args: [--config, dash_app/gunicorn_config.py, 'dash_app.app:server']
+          ports:
+            - {name: http, containerPort: 8050}
+          env:
+            - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+            - {name: BACKTEST_STORAGE_ROOT, value: supplied-by-deploy}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /_dash-layout, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: {path: /_dash-layout, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - {name: storage, mountPath: /app/storage, readOnly: true}
+            - {name: cache, mountPath: /app/storage/cache}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: storage
+          emptyDir: {sizeLimit: 1Gi}
+        - name: cache
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
