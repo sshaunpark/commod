@@ -1,8 +1,12 @@
 # Project infrastructure
 
+For start, shutdown, deployment, and credential commands, see the
+[infrastructure command reference](../README.md).
+
 Creates the private `commod` ECR repository in account `471112859197`, region
 `us-east-1`, plus the GitHub identity provider and `commod-github-actions` upload
-role, and the `commod/eia/api_key` Secrets Manager secret. This directory has its
+role, the `commod/eia/api_key` Secrets Manager secret, and a private, encrypted,
+versioned S3 bucket for price snapshots and backtest artifacts. This directory has its
 own state, separate from the administrator login managed by `../bootstrap/`.
 
 Sign in using `aws login --profile commod --region us-east-1 --remote`, then run
@@ -23,6 +27,8 @@ the stored key. The `eia_api_key_secret_arn` output identifies the stored secret
 
 After applying, `terraform -chdir=terraform/app output -raw ecr_repository_url`
 gives the image destination.
+The `backtest_storage_root` output gives the S3 root for
+[dummy strategy runs](../../backtests/natgas/README.md).
 `github_actions.tf` trusts only the exact `sshaunpark/commod` repository identity
 on `master`, including GitHub's immutable owner and repository IDs. The role can
 authenticate to ECR and upload/read images in the `commod` repository. It cannot

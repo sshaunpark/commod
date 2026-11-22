@@ -3,6 +3,11 @@ output "ecr_repository_url" {
   value       = aws_ecr_repository.commod.repository_url
 }
 
+output "backtest_storage_root" {
+  description = "Storage root for price snapshots and backtest run artifacts."
+  value       = "s3://${aws_s3_bucket.backtests.id}"
+}
+
 output "eia_api_key_secret_arn" {
   description = "Secrets Manager location of the EIA API key."
   value       = aws_secretsmanager_secret.eia_api_key.arn

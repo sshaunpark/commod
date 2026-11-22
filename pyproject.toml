@@ -5,11 +5,14 @@ description = "Weekly EIA natural gas storage data ingestion and research."
 requires-python = ">=3.12"
 dependencies = [
     "apscheduler>=3.11,<4",
+    "boto3[crt]>=1.41,<2",
     "dash>=3,<5",
     "flask-caching>=2.3,<3",
     "gunicorn>=27,<28",
+    "numpy>=2,<3",
     "pandas>=2.2,<4",
     "plotly>=6,<7",
+    "pyarrow>=19,<25",
     "python-dotenv>=1,<2",
     "pyyaml>=6,<7",
 ]
