@@ -1,6 +1,7 @@
 """Exercise actual artifact bytes with local files and an in-memory S3 service."""
 
 from io import BytesIO
+from types import SimpleNamespace
 
 import boto3
 from botocore.exceptions import ClientError
@@ -27,6 +28,16 @@ class MemoryS3:
         if (Bucket, Key) in self.objects:
             raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
         self.objects[Bucket, Key] = Body
+
+    def get_paginator(self, operation):
+        assert operation == "list_objects_v2"
+
+        def paginate(*, Bucket, Prefix):
+            keys = sorted(key for bucket, key in self.objects if bucket == Bucket and key.startswith(Prefix))
+            for offset in range(0, len(keys), 500):
+                yield {"Contents": [{"Key": key} for key in keys[offset:offset + 500]]}
+
+        return SimpleNamespace(paginate=paginate)
 
 
 @pytest.fixture(params=["local", "s3"])
@@ -57,6 +68,17 @@ def test_artifacts_roundtrip_identically_and_refuse_overwrites(artifacts):
 def test_local_artifacts_never_initialize_aws(tmp_path, monkeypatch):
     monkeypatch.setattr(boto3, "client", lambda *args: pytest.fail("Local runs must not initialize AWS"))
     ArtifactStore(tmp_path).write_json("run.json", {"dummy": True})
+
+
+def test_listing_files_respects_the_storage_root_and_directory(artifacts):
+    artifacts.write("runs/one/run.json", b"{}")
+    artifacts.write("runs/one/dummy_00001/result.json", b"{}")
+    artifacts.write("runs/two/run.json", b"{}")
+    artifacts.write("prices/snapshot.parquet", b"prices")
+    assert artifacts.list_files("runs/one") == [
+        "runs/one/dummy_00001/result.json", "runs/one/run.json",
+    ]
+    assert artifacts.list_files("missing") == []
 
 
 def test_s3_permission_errors_are_not_treated_as_missing_objects(monkeypatch):

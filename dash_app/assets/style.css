@@ -28,6 +28,11 @@ button, input, select { font: inherit; }
 .app-header { display: flex; align-items: baseline; gap: 20px; padding: 24px 0; border-bottom: 1px solid var(--line); }
 .brand { font-size: 23px; font-weight: 750; letter-spacing: -.04em; color: var(--blue); }
 .brand-description { font-size: 14px; color: var(--muted); }
+.page-tabs { margin-top: 18px; border-bottom: 1px solid var(--line); }
+.page-tab { flex: 0 0 auto !important; padding: 12px 24px !important; border: 0 !important; background: transparent !important; font-size: 14px; color: var(--muted); }
+.page-tab--selected { border-bottom: 2px solid var(--blue) !important; color: var(--blue); font-weight: 600; }
+.backtest-page .chart-controls { grid-template-columns: minmax(280px, 480px) minmax(0, 1fr); align-items: center; }
+.backtest-best { font-size: 14px; color: var(--blue); }
 .status-banner:empty { display: none; }
 .status-banner--error { margin: 18px 0; padding: 12px 16px; border: 1px solid #f0c9c6; border-radius: 6px; background: #fff5f4; color: #9c3028; font-size: 14px; }
 .page-content { padding-top: 30px; }
@@ -55,6 +60,7 @@ h1 { margin: 0; font-size: 27px; font-weight: 650; letter-spacing: -.035em; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 8px; margin-bottom: 18px; }
   h1 { font-size: 25px; }
   .chart-controls { grid-template-columns: 1fr; gap: 18px; padding: 20px 18px; }
+  .backtest-page .chart-controls { grid-template-columns: 1fr; }
   .year-options { gap: 6px 17px; }
   .seasonality-chart { height: 440px; min-height: 0; }
   .chart-note { padding: 0 18px 18px; }

@@ -153,3 +153,11 @@ resource "aws_eks_pod_identity_association" "seed" {
   role_arn        = aws_iam_role.pod["seed"].arn
   depends_on      = [aws_eks_addon.pod_identity, aws_iam_role_policy.seed]
 }
+
+resource "aws_eks_pod_identity_association" "dash" {
+  cluster_name    = aws_eks_cluster.commod.name
+  namespace       = local.namespace
+  service_account = "dash"
+  role_arn        = aws_iam_role.pod["dash"].arn
+  depends_on      = [aws_eks_addon.pod_identity, aws_iam_role_policy.dash]
+}

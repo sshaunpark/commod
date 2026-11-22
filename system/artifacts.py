@@ -30,6 +30,19 @@ class ArtifactStore:
     def location(self, name):
         return f"{self.root}/{name}"
 
+    def list_files(self, directory):
+        """List files below a directory, relative to this storage root."""
+        if self.client is None:
+            root = Path(self.root)
+            return sorted(path.relative_to(root).as_posix()
+                          for path in (root / directory).rglob("*") if path.is_file())
+        pages = self.client.get_paginator("list_objects_v2").paginate(
+            Bucket=self.bucket, Prefix=self._key(directory.rstrip("/") + "/"),
+        )
+        offset = len(self.prefix) + 1 if self.prefix else 0
+        return [item["Key"][offset:] for page in pages for item in page.get("Contents", [])
+                if not item["Key"].endswith("/")]
+
     def read(self, name) -> bytes:
         if self.client is None:
             return (Path(self.root) / name).read_bytes()

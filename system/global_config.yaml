@@ -1,3 +1,4 @@
 RAW_DATA_DIR: storage/raw/
 DB_PATH: storage/db/main.db
 CACHE_DIR: storage/cache/
+BACKTEST_STORAGE_ROOT: s3://commod-471112859197-us-east-1-backtests

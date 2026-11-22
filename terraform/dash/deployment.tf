@@ -52,6 +52,11 @@ resource "kubernetes_deployment_v1" "dash" {
             value = "true"
           }
 
+          env {
+            name  = "BACKTEST_STORAGE_ROOT"
+            value = local.infrastructure.backtest_storage_root
+          }
+
           resources {
             requests = { cpu = "250m", memory = "512Mi" }
             limits   = { cpu = "1", memory = "1Gi" }
