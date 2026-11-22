@@ -63,10 +63,13 @@ and caches persist in the mounted `storage/` directory.
 
 - `dash_app/` — app, components, pages, analysis, charts, caching, refresh jobs, and styling.
 - `data/eia/natgas/storage/` — EIA configuration, scraper, and data reader.
+- `data/eia/natgas/prices/` — dated EIA futures prices for contracts 1 through 4.
+- `strategies/natgas/` — dummy Monte Carlo portfolio selection.
+- `backtests/natgas/` — P&L calculation and [dummy run commands](backtests/natgas/README.md).
 - `database/` — SQLite schema, reads, and revision-history writes.
 - `system/` — global configuration and shared scraper lifecycle.
 - `utilities/` — shared hashing helper.
-- `storage/` — generated raw snapshots, SQLite database, and dashboard caches.
+- `storage/` — generated raw snapshots, SQLite database, dashboard caches, and backtest files.
 - `notebooks/` — sample SQL queries in `database.ipynb`.
 - `tests/` — scraper, database, dashboard, and server startup checks.
 - `terraform/` — AWS login setup, ECR repository, and GitHub Actions permissions.

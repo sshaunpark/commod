@@ -20,27 +20,15 @@ def initialize_database(schema_path: str | Path) -> bool:
     """Create or verify a provider table; return whether the table was created."""
     with Path(schema_path).open(encoding="utf-8") as stream:
         schema = yaml.safe_load(stream)
-    if not isinstance(schema, dict):
-        raise ValueError("The schema must be a YAML mapping.")
-    table_name = schema.get("table_name")
+    table_name = schema["table_name"]
     table = _quote_identifier(table_name)
-    columns, keys = schema.get("columns"), schema.get("primary_key")
-    if not isinstance(columns, dict) or not columns:
-        raise ValueError("The schema must define columns.")
-    if not isinstance(keys, list) or not keys or any(not isinstance(key, str) for key in keys):
-        raise ValueError("primary_key must be a nonempty list of column names.")
-    if len(set(keys)) != len(keys) or not set(keys).issubset(columns):
-        raise ValueError("Primary-key columns must be distinct and declared in columns.")
+    columns, keys = schema["columns"], schema["primary_key"]
 
     expected, definitions = {}, []
     for name, specification in columns.items():
         quoted = _quote_identifier(name)
-        if not isinstance(specification, dict) or specification.get("type") not in _SQLITE_TYPES:
-            raise ValueError(f"Unsupported type for column {name!r}.")
         kind = _SQLITE_TYPES[specification["type"]]
         nullable = specification.get("nullable", name not in keys)
-        if not isinstance(nullable, bool) or (name in keys and nullable):
-            raise ValueError(f"Invalid nullability for column {name!r}.")
         expected[name] = (kind, not nullable)
         definitions.append(f"{quoted} {kind}{'' if nullable else ' NOT NULL'}")
     definitions.append(f"PRIMARY KEY ({', '.join(_quote_identifier(key) for key in keys)})")

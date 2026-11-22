@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
 FROM python:3.12-slim-trixie
 
+ARG GIT_COMMIT=""
+LABEL org.opencontainers.image.revision=$GIT_COMMIT
+
 # Install the security update for zlib from Debian's package repositories.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
@@ -9,6 +12,8 @@ RUN apt-get update \
 COPY --from=ghcr.io/astral-sh/uv:0.12.3 /uv /uvx /bin/
 
 ENV PYTHONUNBUFFERED=1 \
+    COMMOD_CONTAINERIZED=1 \
+    COMMOD_GIT_COMMIT=$GIT_COMMIT \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -25,6 +30,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY dash_app/ ./dash_app/
 COPY data/ ./data/
 COPY database/ ./database/
+COPY strategies/ ./strategies/
+COPY backtests/ ./backtests/
 COPY system/ ./system/
 COPY utilities/ ./utilities/
 

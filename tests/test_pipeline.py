@@ -236,7 +236,7 @@ def test_malformed_http_json_leaves_last_successful_capture_intact(storage, down
     before = stored_versions(storage)
     monkeypatch.setattr(provider, "urlopen", lambda *args, **kwargs: BytesIO(b'{"response":'))
 
-    with pytest.raises(ValueError):
+    with pytest.raises(json.JSONDecodeError, match="line 1 column 13"):
         storage.scraper.run()
     assert stored_versions(storage) == before
     assert len(snapshots(storage)) == 1

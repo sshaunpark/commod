@@ -50,6 +50,7 @@ jobs:
           load: true
           push: false
           tags: commod:ci
+          build-args: GIT_COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -80,4 +81,6 @@ jobs:
         run: |
           docker tag commod:ci "$IMAGE_URI"
           docker push "$IMAGE_URI"
+          PINNED_IMAGE_URI="$(docker image inspect "$IMAGE_URI" --format '{{index .RepoDigests 0}}')"
           printf 'Published image: `%s`\n' "$IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Exact image: `%s`\n' "$PINNED_IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"

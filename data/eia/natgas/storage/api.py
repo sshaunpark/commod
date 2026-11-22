@@ -21,12 +21,7 @@ __all__ = ["get_storage", "list_vintages", "get_vintages"]
 def _date_bound(value):
     if value is None:
         return None
-    if not isinstance(value, (str, date, pd.Timestamp)):
-        raise TypeError("Observation date filters must be dates or date strings.")
-    try:
-        timestamp = pd.Timestamp(value)
-    except (ValueError, TypeError):
-        raise ValueError("Observation date filters must contain valid dates.") from None
+    timestamp = pd.Timestamp(value)
     if pd.isna(timestamp):
         raise ValueError("Observation date filters cannot be missing.")
     return timestamp.date().isoformat()
@@ -35,12 +30,7 @@ def _date_bound(value):
 def _capture_time(value):
     if value is None:
         return None
-    if not isinstance(value, (str, datetime, pd.Timestamp)):
-        raise TypeError("as_of must be a timezone-aware timestamp or timestamp string.")
-    try:
-        timestamp = pd.Timestamp(value)
-    except (ValueError, TypeError):
-        raise ValueError("as_of must be a valid timezone-aware timestamp.") from None
+    timestamp = pd.Timestamp(value)
     if pd.isna(timestamp) or timestamp.tzinfo is None:
         raise ValueError("as_of must include a timezone.")
     return timestamp.tz_convert("UTC").floor("us").isoformat(timespec="microseconds")
@@ -65,14 +55,7 @@ def get_storage(
         conditions.append("valid_from <= ? AND (valid_to IS NULL OR valid_to > ?)")
         params.extend([cutoff, cutoff])
     if series is not None:
-        if isinstance(series, str):
-            selected = [series]
-        elif isinstance(series, Sequence):
-            selected = list(series)
-        else:
-            raise TypeError("series must be an EIA identifier or a sequence of identifiers.")
-        if any(not isinstance(item, str) for item in selected):
-            raise TypeError("series filters must contain strings.")
+        selected = [series] if isinstance(series, str) else list(series)
         if selected:
             conditions.append("series IN (" + ", ".join("?" for _ in selected) + ")")
             params.extend(selected)

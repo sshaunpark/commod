@@ -13,6 +13,7 @@ __pycache__/
 !/storage/db/.gitkeep
 /storage/cache/*
 !/storage/cache/.gitkeep
+/storage/backtests/
 
 # Terraform keeps generated passwords in local state, never in Git.
 .terraform/

@@ -1,0 +1,24 @@
+table_name: eia_natgas_prices
+source_url: https://api.eia.gov/v2/natural-gas/pri/fut/data/
+start_date: '2014-04-06'
+end_date: '2024-04-05'
+page_size: 5000
+api_key: null
+series:
+  RNGC1: 1
+  RNGC2: 2
+  RNGC3: 3
+  RNGC4: 4
+columns:
+  trade_date:
+    type: date
+    nullable: false
+  contract:
+    type: string
+    nullable: false
+  value:
+    type: float
+    nullable: true
+primary_key:
+  - trade_date
+  - contract
