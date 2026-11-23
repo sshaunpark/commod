@@ -10,14 +10,19 @@ def control_field(label, control):
     )
 
 
-def chart_panel(controls, figure, *, graph_id="storage-seasonality", note=None):
+def chart_panel(
+    controls, figure, *, graph_id="storage-seasonality", note=None,
+    graph_class="seasonality-chart", graph_style=None, details=None,
+):
     return html.Section([
         html.Div(controls, className="chart-controls"),
+        details,
         dcc.Loading(
-            dcc.Graph(
-                id=graph_id, figure=figure, responsive=True, className="seasonality-chart",
+            # A sized parent keeps Plotly's percentage height defined after tab switches.
+            html.Div(dcc.Graph(
+                id=graph_id, figure=figure, responsive=True, style={"height": "100%"},
                 config={"displaylogo": False, "responsive": True, "scrollZoom": False},
-            ),
+            ), className=graph_class, style=graph_style or {}),
             type="circle", color="#2563eb", delay_show=150,
             overlay_style={"visibility": "visible"},
         ),
