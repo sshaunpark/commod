@@ -5,7 +5,7 @@ application, and CI/CD workflows in one codebase.
 
 The example app downloads public [EIA natural gas storage data](https://www.eia.gov/dnav/ng/ng_stor_wkly_s1_w.htm),
 saves raw responses and SQLite data, and shows storage seasonality and dummy
-strategy returns in separate Dash tabs.
+strategy Sharpe ratios in separate Dash tabs.
 
 ## Run with uv
 
@@ -30,9 +30,13 @@ To read S3 runs in the **Dummy backtests** tab, launch with your AWS profile:
 AWS_PROFILE=commod uv run --frozen python -m dash_app.app
 ```
 
-The tab plots completed strategies and refreshes every 30 seconds while jobs
-finish. Thin gray curves show cumulative returns; the best completed strategy
-is blue. The S3 location is `BACKTEST_STORAGE_ROOT` in `system/global_config.yaml`.
+The heatmap pairs lookback and drift shrinkage on X, and risk penalty and
+turnover penalty on Y. Each cell shows one strategy's Sharpe, without averaging.
+Click a cell to inspect its parameters and cumulative returns. Higher values
+are green, lower values red; configurations without results or defined Sharpe
+are gray. Drag to zoom into the grid. The page refreshes every 30 seconds.
+Sharpe uses 252 trading days and a zero risk-free rate.
+The S3 location is `BACKTEST_STORAGE_ROOT` in `system/global_config.yaml`.
 The environment variable of the same name can point to another S3 root or a
 local directory containing backtest runs.
 
