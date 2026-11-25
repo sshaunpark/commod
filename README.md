@@ -29,16 +29,6 @@ To read S3 runs in the **Dummy backtests** tab, launch with your AWS profile:
 AWS_PROFILE=commod uv run --frozen python -m dash_app.app
 ```
 
-The heatmap pairs lookback and drift shrinkage on X, and risk penalty and
-turnover penalty on Y. Each cell shows one strategy's Sharpe, without averaging.
-Click a cell to inspect its parameters and cumulative returns. Higher values
-are green, lower values red; configurations without results or defined Sharpe
-are gray. Drag to zoom into the grid. The page refreshes every 30 seconds.
-Sharpe uses 252 trading days and a zero risk-free rate.
-The S3 location is `BACKTEST_STORAGE_ROOT` in `system/global_config.yaml`.
-The environment variable of the same name can point to another S3 root or a
-local directory containing backtest runs.
-
 ## Run with Docker
 
 Requires Docker Engine and your `EIA_API_KEY` in a local `.env` file.
