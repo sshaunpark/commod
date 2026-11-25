@@ -1,9 +1,8 @@
 # Commod
 
-An example Python repository showing how to structure data scrapers, a Dash
-application, and CI/CD workflows in one codebase.
+A scratchpad repo for data scrapers, a Dash app, AWS Batch jobs, and CI/CD.
 
-The example app downloads public [EIA natural gas storage data](https://www.eia.gov/dnav/ng/ng_stor_wkly_s1_w.htm),
+It downloads public [EIA natural gas storage data](https://www.eia.gov/dnav/ng/ng_stor_wkly_s1_w.htm),
 saves raw responses and SQLite data, and shows storage seasonality and dummy
 strategy Sharpe ratios in separate Dash tabs.
 
