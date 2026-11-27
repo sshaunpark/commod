@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "apscheduler>=3.11,<4",
     "boto3[crt]>=1.41,<2",
+    "confluent-kafka>=2.12,<3",
     "dash>=3,<5",
     "flask-caching>=2.3,<3",
     "gunicorn>=27,<28",

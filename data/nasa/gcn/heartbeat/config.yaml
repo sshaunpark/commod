@@ -1,0 +1,23 @@
+table_name: nasa_gcn_heartbeat
+topic: gcn.heartbeat
+batch_size: 100
+flush_interval_seconds: 10
+auth_url: https://auth.gcn.nasa.gov/oauth2/token
+kafka:
+  bootstrap.servers: kafka.gcn.nasa.gov:9092
+  group.id: commod-nasa-gcn-heartbeat
+  auto.offset.reset: latest
+  broker.address.family: v4
+columns:
+  alert_datetime:
+    type: datetime
+    nullable: false
+  kafka_partition:
+    type: integer
+    nullable: false
+  kafka_offset:
+    type: integer
+    nullable: false
+primary_key:
+  - kafka_partition
+  - kafka_offset

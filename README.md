@@ -29,15 +29,12 @@ To read S3 runs in the **Dummy backtests** tab, launch with your AWS profile:
 AWS_PROFILE=commod uv run --frozen python -m dash_app.app
 ```
 
-The heatmap pairs lookback and drift shrinkage on X, and risk penalty and
-turnover penalty on Y. Each cell shows one strategy's Sharpe, without averaging.
-Click a cell to inspect its parameters and cumulative returns. Higher values
-are green, lower values red; configurations without results or defined Sharpe
-are gray. Drag to zoom into the grid. The page refreshes every 30 seconds.
-Sharpe uses 252 trading days and a zero risk-free rate.
-The S3 location is `BACKTEST_STORAGE_ROOT` in `system/global_config.yaml`.
-The environment variable of the same name can point to another S3 root or a
-local directory containing backtest runs.
+To consume NASA GCN heartbeats into SQLite, set `GCN_CLIENT_ID` and
+`GCN_CLIENT_SECRET` in `.env`, then run:
+
+```sh
+uv run --frozen python -m data.nasa.gcn.heartbeat.consume
+```
 
 ## Run with Docker
 
@@ -80,10 +77,11 @@ and caches persist in the mounted `storage/` directory.
 - `dash_app/` — app, components, pages, analysis, charts, caching, refresh jobs, and styling.
 - `data/eia/natgas/storage/` — EIA configuration, scraper, and data reader.
 - `data/eia/natgas/prices/` — dated EIA futures prices for contracts 1 through 4.
+- `data/nasa/gcn/heartbeat/` — Kafka heartbeat consumer and SQLite table configuration.
 - `strategies/natgas/` — dummy Monte Carlo portfolio selection.
 - `backtests/natgas/` — P&L calculation and [dummy run commands](backtests/natgas/README.md).
 - `database/` — SQLite schema, reads, and revision-history writes.
-- `system/` — global configuration and shared scraper lifecycle.
+- `system/` — global configuration and shared scraper and Kafka consumer lifecycles.
 - `utilities/` — shared hashing helper.
 - `storage/` — generated raw snapshots, SQLite database, dashboard caches, and backtest files.
 - `notebooks/` — sample SQL queries in `database.ipynb`.
