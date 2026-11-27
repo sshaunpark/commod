@@ -29,6 +29,13 @@ To read S3 runs in the **Dummy backtests** tab, launch with your AWS profile:
 AWS_PROFILE=commod uv run --frozen python -m dash_app.app
 ```
 
+To consume NASA GCN heartbeats into SQLite, set `GCN_CLIENT_ID` and
+`GCN_CLIENT_SECRET` in `.env`, then run:
+
+```sh
+uv run --frozen python -m data.nasa.gcn.heartbeat.consume
+```
+
 ## Run with Docker
 
 Requires Docker Engine and your `EIA_API_KEY` in a local `.env` file.
@@ -70,10 +77,11 @@ and caches persist in the mounted `storage/` directory.
 - `dash_app/` — app, components, pages, analysis, charts, caching, refresh jobs, and styling.
 - `data/eia/natgas/storage/` — EIA configuration, scraper, and data reader.
 - `data/eia/natgas/prices/` — dated EIA futures prices for contracts 1 through 4.
+- `data/nasa/gcn/heartbeat/` — Kafka heartbeat consumer and SQLite table configuration.
 - `strategies/natgas/` — dummy Monte Carlo portfolio selection.
 - `backtests/natgas/` — P&L calculation and [dummy run commands](backtests/natgas/README.md).
 - `database/` — SQLite schema, reads, and revision-history writes.
-- `system/` — global configuration and shared scraper lifecycle.
+- `system/` — global configuration and shared scraper and Kafka consumer lifecycles.
 - `utilities/` — shared hashing helper.
 - `storage/` — generated raw snapshots, SQLite database, dashboard caches, and backtest files.
 - `notebooks/` — sample SQL queries in `database.ipynb`.
